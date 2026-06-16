@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>8주 청소 당번 추첨기</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #fff; --line: #e2e2dd; --text: #1f2328; --muted: #6b7280;
+    --accent: #2563eb; --accent-soft: #dbeafe; --off-soft: #fee2e2;
+    --ok: #16a34a; --warn: #b45309; --warn-soft: #fef3c7;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px; font-family:-apple-system,"Segoe UI","Malgun Gothic",system-ui,sans-serif;
+    background:var(--bg); color:var(--text); line-height:1.5; }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 6px; font-size:14px; }
+  .mode { font-size:12px; font-weight:600; margin:0 0 16px; }
+  .mode.on { color:var(--ok); } .mode.off { color:var(--warn); }
+  .tabs { display:flex; gap:8px; margin-bottom:20px; }
+  .tab { flex:1; padding:12px; border:1px solid var(--line); background:var(--card);
+    border-radius:10px; cursor:pointer; font-size:15px; font-weight:600; color:var(--muted); text-align:center; }
+  .tab.active { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:16px; }
+  .panel { display:none; } .panel.active { display:block; }
+  label.field { display:block; font-weight:600; margin-bottom:6px; font-size:14px; }
+  input[type=text], input[type=date], select { width:100%; padding:10px 12px; border:1px solid var(--line);
+    border-radius:8px; font-size:15px; font-family:inherit; background:#fff; }
+  button.btn { padding:11px 18px; border:none; border-radius:8px; background:var(--accent); color:#fff;
+    font-size:15px; font-weight:600; cursor:pointer; }
+  button.btn.ghost { background:#fff; color:var(--text); border:1px solid var(--line); }
+  button.btn.danger { background:#fff; color:#dc2626; border:1px solid #fca5a5; }
+  button.btn:hover { opacity:.92; }
+  button.btn:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .hint { font-size:13px; color:var(--muted); margin:8px 0; }
+  .week { border:1px solid var(--line); border-radius:10px; margin-bottom:10px; overflow:hidden; }
+  .week-head { background:#f1f3f5; padding:8px 12px; font-weight:600; font-size:14px; }
+  .days { display:grid; grid-template-columns:repeat(5,1fr); }
+  .day { padding:10px 4px; text-align:center; cursor:pointer; border-top:1px solid var(--line);
+    border-right:1px solid var(--line); font-size:13px; user-select:none; }
+  .day:nth-child(5n) { border-right:none; }
+  .day .dow { color:var(--muted); font-size:11px; }
+  .day.off { background:var(--off-soft); }
+  .day.off .num { color:#dc2626; font-weight:700; }
+  .day .mark { font-size:11px; height:14px; color:#dc2626; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; font-size:13px; }
+  .pill { display:inline-block; background:#eef2ff; color:#4338ca; border-radius:999px; padding:1px 8px; font-size:12px; margin:1px; }
+  .pill.none { background:#ecfdf5; color:#15803d; }
+  .pill.no { background:#f3f4f6; color:#9ca3af; }
+  .count { font-size:14px; color:var(--muted); font-weight:500; }
+  .result-week { display:flex; align-items:center; gap:12px; padding:12px 14px;
+    border:1px solid var(--line); border-radius:10px; margin-bottom:8px; }
+  .result-week .wlabel { font-weight:600; min-width:150px; }
+  .result-week .names { font-size:16px; font-weight:700; color:var(--accent); }
+  .result-week.short { background:var(--warn-soft); border-color:#fcd34d; }
+  .result-week.short .names { color:var(--warn); }
+  .notice { padding:10px 12px; border-radius:8px; font-size:14px; margin:10px 0; }
+  .notice.warn { background:var(--warn-soft); color:var(--warn); }
+  .notice.ok { background:#ecfdf5; color:#15803d; }
+  .copied { color:var(--ok); font-size:13px; font-weight:600; }
+  #printArea { display:none; }
+  @media print {
+    body * { visibility:hidden; }
+    #printArea, #printArea * { visibility:visible; }
+    #printArea { display:block !important; position:absolute; left:0; top:0; width:100%; padding:12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧹 8주 청소 당번 추첨기</h1>
+  <p class="sub">2026년 6월 22일 ~ 8월 16일 · 평일만 · 매주 2명 · 중복 없이 추첨</p>
+  <p class="mode" id="modeLabel"></p>
+  <div id="configBanner"></div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="member">✍️ 내 휴무일 입력</div>
+    <div class="tab" data-tab="admin">🎲 담당자: 추첨</div>
+    <div class="tab" data-tab="view">📋 당번표 보기</div>
+  </div>
+
+  <!-- ===================== 멤버 화면 ===================== -->
+  <div class="panel active" id="memberPanel">
+    <div class="card">
+      <label class="field" for="memberName">이름을 선택하세요</label>
+      <select id="memberName"><option value="">— 이름 선택 —</option></select>
+      <p class="hint" id="noMembersHint" style="display:none;">아직 등록된 멤버가 없습니다. 담당자가 멤버를 추가하면 여기에 나타납니다.</p>
+      <p class="hint">달력에서 <b>쉬는(휴무) 날</b>을 클릭하세요. 그 날짜가 있는 주에는 청소 당번에서 제외됩니다.</p>
+      <div id="memberCalendar"></div>
+      <div class="row" style="margin-top:14px;">
+        <button class="btn" id="saveOffBtn">💾 내 휴무일 제출하기</button>
+        <span id="savedMsg"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 담당자 화면 ===================== -->
+  <div class="panel" id="adminPanel">
+    <div class="card">
+      <label class="field">⚙️ 회차 시작일</label>
+      <p class="hint">8주 달력의 시작 날짜입니다. 새 회차를 시작할 때 날짜를 바꾸면 달력·결과가 자동으로 갱신됩니다.</p>
+      <div class="row">
+        <input type="date" id="startDateInput" style="max-width:200px;">
+        <button class="btn" id="saveStartBtn">날짜 적용</button>
+        <span id="startMsg"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <label class="field">① 멤버 관리 <span class="count" id="rosterCount"></span></label>
+      <p class="hint">청소 당번 대상 명단입니다. 여기서 추가/삭제하면 모두에게 반영됩니다.</p>
+      <div class="row">
+        <input type="text" id="newMemberName" placeholder="추가할 이름 입력" style="flex:1; min-width:160px;">
+        <button class="btn" id="addMemberBtn">＋ 멤버 추가</button>
+        <button class="btn ghost" id="seedBtn">기본 20명 한 번에 추가</button>
+        <button class="btn ghost" id="refreshBtn">🔄 새로고침</button>
+      </div>
+      <p id="manageMsg" class="hint"></p>
+      <table id="rosterTable">
+        <thead><tr><th>이름</th><th>휴무 주차 / 제출 여부</th><th class="no-print"></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn danger" id="resetOffBtn">휴무일 전체 초기화 (명단은 유지)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <label class="field">② 추첨 실행</label>
+      <div class="row">
+        <button class="btn" id="drawBtn">🎲 추첨하기</button>
+        <button class="btn ghost" id="redrawBtn" style="display:none;">🔄 다시 추첨</button>
+        <button class="btn ghost" id="shareBtn" style="display:none;">📢 이 결과 공유 저장</button>
+        <button class="btn ghost" id="imgBtn" style="display:none;">🖼️ 이미지로 저장</button>
+        <button class="btn ghost" id="printBtn" style="display:none;">🖨️ 인쇄</button>
+      </div>
+      <div id="drawNotice"></div>
+      <div id="resultArea"></div>
+    </div>
+  </div>
+
+  <!-- ===================== 당번표 보기 ===================== -->
+  <div class="panel" id="viewPanel">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <label class="field" style="margin:0;">📋 확정 당번표</label>
+        <button class="btn ghost" id="viewRefreshBtn">🔄 새로고침</button>
+      </div>
+      <p class="hint">담당자가 공유한 최신 당번표입니다.</p>
+      <div id="viewArea"></div>
+      <div class="row" id="viewActions" style="display:none; margin-top:12px;">
+        <button class="btn ghost" id="viewImgBtn">🖼️ 이미지로 저장</button>
+        <button class="btn ghost" id="viewPrintBtn">🖨️ 인쇄</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 인쇄/이미지 전용 영역 (화면에는 숨김) -->
+  <div id="printArea"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ===================================================================
+//  ⚙️ 설정 — Supabase 정보를 여기에 붙여넣으면 "공유 모드"가 켜집니다.
+//     (비워두면 이 기기에서만 저장되는 "로컬 모드"로 동작)
+// ===================================================================
+const SUPABASE_URL = "https://wxsdlvxdrtetyefoelsx.supabase.co";       // Supabase 프로젝트 URL
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind4c2RsdnhkcnRldHllZm9lbHN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1ODQ5MDAsImV4cCI6MjA5NzE2MDkwMH0.8eEhCMbkpKyRlxAAPAvuSfgsiJOjsJ-OcLx6fEnffLc";  // anon public key
+
+// ===== 기본 설정 =====
+const DEFAULT_START_YMD = "2026-06-22";   // 처음 기본 시작일 (담당자가 화면에서 변경 가능)
+let START = parseYMD(DEFAULT_START_YMD);  // 현재 회차 시작일 (DB 설정에 따라 갱신됨)
+const WEEKS = 8, PER_WEEK = 2;
+const DOW = ["일","월","화","수","목","금","토"];
+// '기본 20명 한 번에 추가' 버튼으로 넣을 임시 이름 (담당자 화면에서 자유롭게 추가/삭제 가능)
+const DEFAULT_MEMBERS = ["Alice","Bob","Carol","Dave","Eve","Frank","Grace","Heidi","Ivan","Judy",
+  "Karl","Liam","Mona","Nina","Oscar","Peggy","Quinn","Ruth","Sam","Tina"];
+
+const SHARED = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
+const sb = SHARED ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+// ===== 날짜 헬퍼 =====
+function parseYMD(s){ const p=String(s).split("-").map(Number); return new Date(p[0], p[1]-1, p[2]); }
+function ymd(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function md(d){ return (d.getMonth()+1)+"/"+d.getDate(); }
+function dateOf(w,i){ const d=new Date(START); d.setDate(START.getDate()+w*7+i); return d; }
+function weekOfDate(s){ const d=new Date(s+"T00:00:00"); const diff=Math.floor((d-START)/86400000);
+  if(diff<0) return -1; const w=Math.floor(diff/7); return w<WEEKS?w:-1; }
+// 평일 기준 주 범위 (월~금): dateOf(w,0)=월, dateOf(w,4)=금
+function weekLabel(w){ return (w+1)+"주차 ("+md(dateOf(w,0))+"~"+md(dateOf(w,4))+")"; }
+function offWeeksFromDates(dates){ const s=new Set();
+  (dates||[]).forEach(ds=>{ const w=weekOfDate(ds); if(w>=0) s.add(w); }); return [...s].sort((a,b)=>a-b); }
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+// ===== 데이터 저장소 (공유=Supabase / 로컬=localStorage) =====
+function localAll(){ try{ return JSON.parse(localStorage.getItem("clean_members")||"{}"); }catch(e){ return {}; } }
+function localSet(o){ localStorage.setItem("clean_members", JSON.stringify(o)); }
+
+async function dbAddMember(name){
+  if(SHARED){
+    const { error } = await sb.from("members").upsert(
+      { name, off_dates:[], submitted:false }, { onConflict:"name", ignoreDuplicates:true });
+    if(error) throw error;
+  } else {
+    const o=localAll(); if(!(name in o)) o[name]={off:[],submitted:false}; localSet(o);
+  }
+}
+async function dbRemoveMember(name){
+  if(SHARED){ const { error } = await sb.from("members").delete().eq("name", name); if(error) throw error; }
+  else { const o=localAll(); delete o[name]; localSet(o); }
+}
+async function dbSaveOff(name, offDates){
+  if(SHARED){
+    const { error } = await sb.from("members").upsert(
+      { name, off_dates:offDates, submitted:true, updated_at:new Date().toISOString() }, { onConflict:"name" });
+    if(error) throw error;
+  } else { const o=localAll(); o[name]={off:offDates, submitted:true}; localSet(o); }
+}
+async function dbLoadOne(name){
+  if(SHARED){
+    const { data, error } = await sb.from("members").select("off_dates").eq("name", name).maybeSingle();
+    if(error) throw error; return data ? (data.off_dates||[]) : null;
+  } else { const o=localAll(); return (name in o) ? (o[name].off||[]) : null; }
+}
+async function dbListMembers(){
+  if(SHARED){
+    const { data, error } = await sb.from("members").select("name, off_dates, submitted");
+    if(error) throw error;
+    return (data||[]).map(r=>({ name:r.name, off:r.off_dates||[], submitted:!!r.submitted }));
+  } else {
+    return Object.entries(localAll()).map(([name,v])=>({ name, off:(v&&v.off)||[], submitted:!!(v&&v.submitted) }));
+  }
+}
+async function dbResetAllOff(){
+  if(SHARED){ const { error } = await sb.from("members").update({off_dates:[], submitted:false}).neq("name",""); if(error) throw error; }
+  else { const o=localAll(); Object.keys(o).forEach(k=>o[k]={off:[],submitted:false}); localSet(o); }
+}
+async function dbSaveResult(byWeek){
+  if(SHARED){ const { error } = await sb.from("draw_result").upsert(
+    { id:1, weeks:byWeek, drawn_at:new Date().toISOString() }, { onConflict:"id" }); if(error) throw error; }
+  else { localStorage.setItem("clean_result", JSON.stringify(byWeek)); }
+}
+async function dbLoadResult(){
+  if(SHARED){ const { data, error } = await sb.from("draw_result").select("weeks").eq("id",1).maybeSingle();
+    if(error) throw error; return data ? data.weeks : null; }
+  else { try{ return JSON.parse(localStorage.getItem("clean_result")||"null"); }catch(e){ return null; } }
+}
+async function dbGetStartDate(){
+  if(SHARED){ const { data, error } = await sb.from("settings").select("value").eq("key","start_date").maybeSingle();
+    if(error) throw error; return data ? data.value : null; }
+  else { return localStorage.getItem("clean_start_date"); }
+}
+async function dbSetStartDate(ymdStr){
+  if(SHARED){ const { error } = await sb.from("settings").upsert({ key:"start_date", value:ymdStr }, { onConflict:"key" });
+    if(error) throw error; }
+  else { localStorage.setItem("clean_start_date", ymdStr); }
+}
+// 현재 시작일을 DB에서 불러와 START에 반영하고 입력칸을 갱신
+async function syncStart(){
+  try{ const s=await dbGetStartDate(); START = s ? parseYMD(s) : parseYMD(DEFAULT_START_YMD); }
+  catch(e){ console.error(e); }
+  const inp=document.getElementById("startDateInput"); if(inp) inp.value=ymd(START);
+}
+
+// ===== 모드 표시 =====
+(function showMode(){
+  const lbl=document.getElementById("modeLabel"), banner=document.getElementById("configBanner");
+  if(SHARED){ lbl.textContent="🌐 공유 모드 — 멤버 입력이 자동으로 모입니다."; lbl.className="mode on"; }
+  else {
+    lbl.textContent="💾 로컬 모드 — 현재 이 기기에서만 저장됩니다."; lbl.className="mode off";
+    banner.className="notice warn";
+    banner.innerHTML="⚙️ <b>공유 기능이 꺼져 있습니다.</b> 인터넷으로 함께 쓰려면 파일 상단의 "
+      +"<code>SUPABASE_URL</code>·<code>SUPABASE_ANON_KEY</code>를 입력하세요. (배포_가이드.md 참고)";
+  }
+})();
+
+// ===== 탭 전환 =====
+document.querySelectorAll(".tab").forEach(t=>{
+  t.onclick=async ()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(x=>x.classList.remove("active"));
+    t.classList.add("active");
+    const map={member:"memberPanel",admin:"adminPanel",view:"viewPanel"};
+    document.getElementById(map[t.dataset.tab]).classList.add("active");
+    await syncStart(); // 최신 시작일 반영 (다른 기기에서 바꿨을 수도 있으므로)
+    if(t.dataset.tab==="member"){ renderMemberCalendar(); loadMemberNames(); }
+    if(t.dataset.tab==="admin") refreshRoster();
+    if(t.dataset.tab==="view") refreshView();
+  };
+});
+
+// ===== 멤버 화면 =====
+const myOff = new Set();
+const nameSelect = document.getElementById("memberName");
+async function loadMemberNames(){
+  let list=[];
+  try{ list=await dbListMembers(); }catch(e){ console.error(e); }
+  const names=list.map(m=>m.name).sort((a,b)=>a.localeCompare(b));
+  const cur=nameSelect.value;
+  nameSelect.innerHTML='<option value="">— 이름 선택 —</option>'
+    + names.map(n=>'<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>').join("");
+  if(names.includes(cur)) nameSelect.value=cur;
+  document.getElementById("noMembersHint").style.display = names.length ? "none" : "block";
+}
+function renderMemberCalendar(){
+  const box=document.getElementById("memberCalendar"); box.innerHTML="";
+  for(let w=0; w<WEEKS; w++){
+    const week=document.createElement("div"); week.className="week";
+    const head=document.createElement("div"); head.className="week-head"; head.textContent=weekLabel(w);
+    week.appendChild(head);
+    const days=document.createElement("div"); days.className="days";
+    for(let i=0;i<7;i++){
+      const d=dateOf(w,i), dow=d.getDay();
+      if(dow===0||dow===6) continue; // 주말 제외
+      const key=ymd(d), cell=document.createElement("div"); cell.className="day";
+      if(myOff.has(key)) cell.classList.add("off");
+      cell.innerHTML='<div class="dow">'+DOW[dow]+'</div><div class="num">'+d.getDate()
+        +'</div><div class="mark">'+(myOff.has(key)?"휴무":"")+'</div>';
+      cell.onclick=()=>{ myOff.has(key)?myOff.delete(key):myOff.add(key); renderMemberCalendar(); };
+      days.appendChild(cell);
+    }
+    week.appendChild(days); box.appendChild(week);
+  }
+}
+nameSelect.onchange = async ()=>{
+  myOff.clear(); document.getElementById("savedMsg").textContent="";
+  const name=nameSelect.value;
+  if(name){ try{ const off=await dbLoadOne(name); (off||[]).forEach(d=>myOff.add(d)); }catch(e){ console.error(e); } }
+  renderMemberCalendar();
+};
+document.getElementById("saveOffBtn").onclick = async ()=>{
+  const name=nameSelect.value, msg=document.getElementById("savedMsg"), btn=document.getElementById("saveOffBtn");
+  if(!name){ msg.textContent="⚠️ 이름을 먼저 선택하세요."; msg.className=""; return; }
+  btn.disabled=true; msg.textContent="저장 중..."; msg.className="";
+  try{
+    await dbSaveOff(name, [...myOff].sort());
+    msg.textContent = SHARED ? "✅ 제출 완료! 담당자에게 자동 전달됩니다." : "✅ 저장됨 (이 기기).";
+    msg.className="copied";
+  }catch(e){ msg.textContent="❌ 저장 실패: "+(e.message||e); msg.className=""; }
+  btn.disabled=false;
+};
+// ===== 시작 시 초기화 =====
+(async function init(){
+  await syncStart();        // 저장된 시작일 불러오기 → START 반영
+  renderMemberCalendar();
+  loadMemberNames();
+})();
+
+// ===== 담당자 화면: 멤버 관리 =====
+let roster = []; // {name, off:[week], submitted}
+async function refreshRoster(){
+  const cnt=document.getElementById("rosterCount"); cnt.textContent="(불러오는 중...)";
+  let list=[];
+  try{ list=await dbListMembers(); }catch(e){ cnt.textContent="(불러오기 실패)"; console.error(e); return; }
+  list.sort((a,b)=>a.name.localeCompare(b.name));
+  roster=list.map(m=>({ name:m.name, submitted:m.submitted, off: offWeeksFromDates(m.off) }));
+  const sub=roster.filter(m=>m.submitted).length;
+  cnt.textContent="(총 "+roster.length+"명 · 제출 "+sub+"명)";
+  renderRoster();
+}
+function renderRoster(){
+  const tb=document.querySelector("#rosterTable tbody"); tb.innerHTML="";
+  if(!roster.length){
+    tb.innerHTML='<tr><td colspan="3" class="hint">아직 멤버가 없습니다. 위에서 추가하거나 [기본 20명 한 번에 추가]를 누르세요.</td></tr>';
+    return;
+  }
+  roster.forEach(m=>{
+    let cell;
+    if(!m.submitted) cell='<span class="pill no">미제출</span>';
+    else if(m.off.length) cell=m.off.map(w=>'<span class="pill">'+(w+1)+'주차</span>').join("");
+    else cell='<span class="pill none">휴무 없음</span>';
+    const tr=document.createElement("tr");
+    tr.innerHTML='<td>'+escapeHtml(m.name)+'</td><td>'+cell+'</td>'
+      +'<td class="no-print"><button class="btn danger del" data-n="'+escapeHtml(m.name)
+      +'" style="padding:4px 10px;font-size:13px;">삭제</button></td>';
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("button.del").forEach(b=>{ b.onclick=async()=>{
+    const n=b.dataset.n; if(!confirm("'"+n+"' 님을 명단에서 삭제할까요?")) return;
+    try{ await dbRemoveMember(n); await refreshRoster(); }catch(e){ alert("삭제 실패: "+(e.message||e)); }
+  };});
+}
+async function addMemberFlow(){
+  const inp=document.getElementById("newMemberName"), name=inp.value.trim(), msg=document.getElementById("manageMsg");
+  if(!name){ msg.textContent="⚠️ 이름을 입력하세요."; return; }
+  try{ await dbAddMember(name); inp.value=""; msg.textContent="✅ '"+name+"' 추가됨"; await refreshRoster(); }
+  catch(e){ msg.textContent="❌ 추가 실패: "+(e.message||e); }
+}
+document.getElementById("addMemberBtn").onclick=addMemberFlow;
+document.getElementById("newMemberName").addEventListener("keydown",e=>{ if(e.key==="Enter") addMemberFlow(); });
+document.getElementById("seedBtn").onclick=async()=>{
+  if(!confirm("기본 20명(Alice~Tina)을 명단에 추가할까요? 이미 있는 이름은 건너뜁니다.")) return;
+  const msg=document.getElementById("manageMsg"); msg.textContent="추가 중...";
+  try{ for(const n of DEFAULT_MEMBERS) await dbAddMember(n); msg.textContent="✅ 기본 20명 추가 완료"; await refreshRoster(); }
+  catch(e){ msg.textContent="❌ 실패: "+(e.message||e); }
+};
+document.getElementById("refreshBtn").onclick=refreshRoster;
+document.getElementById("resetOffBtn").onclick=async()=>{
+  if(!confirm("모든 멤버의 휴무일/제출기록을 초기화할까요? (멤버 명단은 유지됩니다)")) return;
+  try{ await dbResetAllOff(); await refreshRoster(); }catch(e){ alert("초기화 실패: "+(e.message||e)); }
+};
+document.getElementById("saveStartBtn").onclick=async()=>{
+  const v=document.getElementById("startDateInput").value, msg=document.getElementById("startMsg");
+  if(!v){ msg.textContent="⚠️ 날짜를 선택하세요."; msg.className=""; return; }
+  try{
+    await dbSetStartDate(v); START=parseYMD(v);
+    renderMemberCalendar(); await refreshRoster();
+    msg.textContent="✅ 적용됨! 달력이 갱신됐습니다."; msg.className="copied";
+  }catch(e){ msg.textContent="❌ 실패: "+(e.message||e); msg.className=""; }
+};
+
+// ===== 추첨 (이분 매칭 + 무작위) =====
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function draw(){
+  const N=roster.length;
+  if(N<1) return {error:"멤버가 없습니다. 먼저 멤버를 추가하세요."};
+  const slots=[]; for(let w=0; w<WEEKS; w++) for(let k=0;k<PER_WEEK;k++) slots.push(w);
+  const memberOrder=shuffle([...Array(N).keys()]);
+  const adj=slots.map(w=>shuffle(memberOrder.filter(mi=>!roster[mi].off.includes(w))));
+  const slotOrder=shuffle([...slots.keys()]);
+  const matchMember=new Array(N).fill(-1);
+  function tryK(slot,visited){
+    for(const m of adj[slot]){ if(visited[m]) continue; visited[m]=true;
+      if(matchMember[m]===-1 || tryK(matchMember[m],visited)){ matchMember[m]=slot; return true; } }
+    return false;
+  }
+  for(const s of slotOrder) tryK(s,new Array(N).fill(false));
+  const byWeek=Array.from({length:WEEKS},()=>[]); const assigned=new Set();
+  matchMember.forEach((slot,mi)=>{ if(slot>=0){ byWeek[slots[slot]].push(roster[mi].name); assigned.add(mi); } });
+  const unassigned=roster.filter((_,i)=>!assigned.has(i)).map(m=>m.name);
+  let filled=0; byWeek.forEach(a=>filled+=a.length);
+  return { byWeek, unassigned, filled, need:WEEKS*PER_WEEK };
+}
+function resultRowsHtml(byWeek){
+  let html="";
+  for(let w=0; w<WEEKS; w++){
+    const names=(byWeek&&byWeek[w])||[], short=names.length<PER_WEEK;
+    html+='<div class="result-week'+(short?" short":"")+'"><span class="wlabel">'+weekLabel(w)+'</span>'
+      +'<span class="names">'+(names.length?names.join(", "):"—")
+      +(short?' <small>(인원 부족: '+names.length+'/'+PER_WEEK+')</small>':"")+'</span></div>';
+  }
+  return html;
+}
+// ===== 결과를 이미지로 그리기 / 저장 / 인쇄 =====
+function makeResultImage(byWeek){
+  const W=760, pad=30, rowH=48, titleH=84, scale=2;
+  const H=pad*2+titleH+WEEKS*rowH;
+  const c=document.createElement("canvas"); c.width=W*scale; c.height=H*scale;
+  const ctx=c.getContext("2d"); ctx.scale(scale,scale);
+  ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,W,H); ctx.textBaseline="middle";
+  const F="'Malgun Gothic','Segoe UI',sans-serif";
+  ctx.fillStyle="#1f2328"; ctx.font="700 24px "+F; ctx.fillText("청소 당번표", pad, pad+16);
+  ctx.fillStyle="#6b7280"; ctx.font="14px "+F;
+  ctx.fillText(START.getFullYear()+"년   "+md(dateOf(0,0))+" ~ "+md(dateOf(WEEKS-1,4))
+    +"   ·   평일   ·   매주 "+PER_WEEK+"명", pad, pad+46);
+  let y=pad+titleH;
+  for(let w=0; w<WEEKS; w++){
+    const names=(byWeek&&byWeek[w])||[], short=names.length<PER_WEEK, cy=y+rowH/2;
+    ctx.strokeStyle="#e8e8e3"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(pad,y); ctx.lineTo(W-pad,y); ctx.stroke();
+    ctx.fillStyle="#1f2328"; ctx.font="600 15px "+F; ctx.fillText(weekLabel(w), pad, cy);
+    ctx.fillStyle=short?"#b45309":"#2563eb"; ctx.font="700 16px "+F;
+    ctx.fillText(names.length? names.join(", ") : "—", pad+210, cy);
+    y+=rowH;
+  }
+  ctx.strokeStyle="#e8e8e3"; ctx.beginPath(); ctx.moveTo(pad,y); ctx.lineTo(W-pad,y); ctx.stroke();
+  return c;
+}
+function downloadImageOf(byWeek){
+  if(!byWeek){ alert("먼저 추첨/공유된 결과가 필요합니다."); return; }
+  makeResultImage(byWeek).toBlob(function(b){
+    const url=URL.createObjectURL(b), a=document.createElement("a");
+    a.href=url; a.download="청소당번표.png"; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  });
+}
+function setPrintImage(byWeek){
+  const pa=document.getElementById("printArea"); pa.innerHTML="";
+  if(!byWeek) return;
+  const img=new Image(); img.src=makeResultImage(byWeek).toDataURL("image/png");
+  img.style.width="100%"; img.style.maxWidth="760px"; pa.appendChild(img);
+}
+function printImageOf(byWeek){
+  if(!byWeek){ alert("먼저 추첨/공유된 결과가 필요합니다."); return; }
+  const pa=document.getElementById("printArea"); pa.innerHTML="";
+  const img=new Image();
+  img.onload=function(){ window.print(); };          // 이미지 로드 완료 후 인쇄
+  img.src=makeResultImage(byWeek).toDataURL("image/png");
+  img.style.width="100%"; img.style.maxWidth="760px"; pa.appendChild(img);
+}
+
+let lastResult=null;
+function runDraw(){
+  const res=draw(), notice=document.getElementById("drawNotice"), area=document.getElementById("resultArea");
+  if(res.error){ notice.innerHTML='<div class="notice warn">⚠️ '+res.error+'</div>'; area.innerHTML=""; return; }
+  area.innerHTML=resultRowsHtml(res.byWeek); lastResult=res.byWeek;
+  if(res.filled===res.need)
+    notice.innerHTML='<div class="notice ok">✅ 추첨 완료! 총 '+res.filled+'명 배정 (중복 없음).'
+      +(res.unassigned.length?' 미배정: '+res.unassigned.join(", "):"")+'</div>';
+  else
+    notice.innerHTML='<div class="notice warn">⚠️ '+res.need+'명 중 '+res.filled
+      +'명만 배정됐어요. 휴무일이 겹쳐 일부 주를 못 채웁니다.</div>';
+  document.getElementById("redrawBtn").style.display="inline-block";
+  document.getElementById("imgBtn").style.display="inline-block";
+  document.getElementById("printBtn").style.display="inline-block";
+  const sBtn=document.getElementById("shareBtn"); sBtn.style.display="inline-block"; sBtn.textContent="📢 이 결과 공유 저장";
+  setPrintImage(lastResult); // Ctrl+P로도 결과 이미지가 인쇄되도록
+}
+document.getElementById("drawBtn").onclick=runDraw;
+document.getElementById("redrawBtn").onclick=runDraw;
+document.getElementById("imgBtn").onclick=()=>downloadImageOf(lastResult);
+document.getElementById("printBtn").onclick=()=>printImageOf(lastResult);
+document.getElementById("shareBtn").onclick=async()=>{
+  if(!lastResult) return;
+  const btn=document.getElementById("shareBtn"); btn.disabled=true; btn.textContent="저장 중...";
+  try{ await dbSaveResult(lastResult); btn.textContent="✅ 공유됨!"; }
+  catch(e){ btn.textContent="❌ 실패"; alert("공유 실패: "+(e.message||e)); }
+  btn.disabled=false;
+};
+
+// ===== 당번표 보기 =====
+let viewResult=null;
+async function refreshView(){
+  const area=document.getElementById("viewArea"); area.innerHTML='<p class="hint">불러오는 중...</p>';
+  const actions=document.getElementById("viewActions");
+  try{
+    const r=await dbLoadResult();
+    viewResult=r;
+    actions.style.display = r ? "flex" : "none";
+    setPrintImage(r);
+    area.innerHTML = r ? resultRowsHtml(r) : '<p class="hint">아직 공유된 당번표가 없습니다. 담당자가 추첨 후 [공유 저장]하면 여기 표시됩니다.</p>';
+  }catch(e){ actions.style.display="none"; area.innerHTML='<div class="notice warn">불러오기 실패: '+escapeHtml(e.message||String(e))+'</div>'; }
+}
+document.getElementById("viewRefreshBtn").onclick=refreshView;
+document.getElementById("viewImgBtn").onclick=()=>downloadImageOf(viewResult);
+document.getElementById("viewPrintBtn").onclick=()=>printImageOf(viewResult);
+</script>
+</body>
+</html>
